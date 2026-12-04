@@ -1159,6 +1159,7 @@
       btnReset.disabled = true;
       btnSave.disabled = true;
       updateDisplay();
+      applyPendingUpdate();
     }
 
     function manualSaveStopwatch() {
@@ -1397,22 +1398,53 @@
       `).join('');
     }
 
-    /* Offline Cache & Optional Service Worker Setup */
-    window.addEventListener('load', () => {
-      if ('caches' in window && (location.protocol === 'http:' || location.protocol === 'https:')) {
-        caches.open('zen-offline-v1')
-          .then(cache => cache.add(window.location.href))
-          .catch(() => {});
-      }
+    /* Offline Cache & Instant Background Update */
+    let pendingAppUpdate = false;
+    let swRegistration = null;
+    let lastUpdateCheck = 0;
 
+    function applyPendingUpdate() {
+      if (!pendingAppUpdate || isRunning || elapsedSeconds > 0) return;
+      const now = Date.now();
+      const lastReload = Number(sessionStorage.getItem('zen_last_reload') || 0);
+      if (now - lastReload < 10000) return;
+      sessionStorage.setItem('zen_last_reload', String(now));
+      window.location.reload();
+    }
+
+    function checkForUpdatesInBackground() {
+      const now = Date.now();
+      if (now - lastUpdateCheck < 15000) return;
+      lastUpdateCheck = now;
+      if (swRegistration) {
+        swRegistration.update().catch(() => {});
+      }
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        fetch(window.location.href).catch(() => {});
+      }
+    }
+
+    window.addEventListener('load', () => {
       if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
-        fetch('./sw.js', { method: 'HEAD' })
-          .then(res => {
-            if (res.ok) {
-              navigator.serviceWorker.register('./sw.js').then(reg => reg.update());
-            }
+        navigator.serviceWorker.addEventListener('message', (event) => {
+          if (event.data && event.data.type === 'APP_UPDATED') {
+            pendingAppUpdate = true;
+            applyPendingUpdate();
+          }
+        });
+
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            swRegistration = reg;
+            reg.update().catch(() => {});
           })
           .catch(() => {});
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdatesInBackground();
       }
     });
 
