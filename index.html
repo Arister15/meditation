@@ -426,77 +426,58 @@
       display: none;
     }
 
-    .history-chart-bars {
-      display: flex;
-      align-items: flex-end;
-      gap: 8px;
-      height: 126px;
-      padding-top: 14px;
+    .history-chart-svg-wrap {
       min-width: 100%;
     }
 
-    .chart-col {
-      flex: 1 0 38px;
-      max-width: 56px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      height: 100%;
+    .chart-point {
       cursor: pointer;
     }
 
-    .chart-bar-val {
-      font-size: 0.65rem;
-      color: var(--text-muted);
+    .chart-pt-val {
+      font-size: 10px;
+      fill: var(--text-muted);
       font-variant-numeric: tabular-nums;
-      margin-bottom: 4px;
-      line-height: 1;
+      transition: fill 0.15s ease;
     }
 
-    .chart-bar-track {
-      flex: 1;
-      width: 100%;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      padding-bottom: 2px;
+    .chart-pt-label {
+      font-size: 10px;
+      fill: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      transition: fill 0.15s ease;
     }
 
-    .chart-bar-fill {
-      width: 20px;
-      border-radius: 6px 6px 3px 3px;
-      background: linear-gradient(180deg, var(--accent) 0%, rgba(212, 163, 115, 0.42) 100%);
-      transition: height 0.3s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    .chart-pt-dot {
+      fill: var(--accent);
+      stroke: #141419;
+      stroke-width: 2;
+      transition: r 0.15s ease, fill 0.15s ease;
     }
 
-    .chart-bar-fill.is-zero {
-      height: 3px !important;
-      background: rgba(255, 255, 255, 0.16);
-      border-radius: 2px;
+    .chart-pt-dot.is-zero {
+      fill: rgba(255, 255, 255, 0.35);
     }
 
-    .chart-col.active .chart-bar-fill:not(.is-zero) {
-      box-shadow: 0 0 12px var(--accent-glow);
-      filter: brightness(1.12);
+    .chart-pt-ring {
+      fill: rgba(212, 163, 115, 0.22);
+      opacity: 0;
+      transition: opacity 0.15s ease;
     }
 
-    .chart-col.active .chart-bar-fill.is-zero {
-      background: rgba(212, 163, 115, 0.55);
+    .chart-point.active .chart-pt-ring {
+      opacity: 1;
     }
 
-    .chart-col.active .chart-bar-val,
-    .chart-col.active .chart-bar-label {
-      color: var(--accent);
+    .chart-point.active .chart-pt-dot {
+      r: 5;
+      fill: var(--accent);
+    }
+
+    .chart-point.active .chart-pt-val,
+    .chart-point.active .chart-pt-label {
+      fill: var(--accent);
       font-weight: 600;
-    }
-
-    .chart-bar-label {
-      font-size: 0.64rem;
-      color: var(--text-muted);
-      margin-top: 6px;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
     }
 
     .history-items-scroll {
@@ -947,7 +928,7 @@
           <span class="history-chart-selected" id="historyChartSelected"></span>
         </div>
         <div class="history-chart-scroll" id="historyChartScroll">
-          <div class="history-chart-bars" id="historyChartBars"></div>
+          <div class="history-chart-svg-wrap" id="historyChartWrap"></div>
         </div>
       </div>
       <div class="history-items-scroll" id="historyList">
@@ -984,7 +965,7 @@
     const historyCountBadge = document.getElementById('historyCountBadge');
     const historyChartCard = document.getElementById('historyChartCard');
     const historyChartScroll = document.getElementById('historyChartScroll');
-    const historyChartBars = document.getElementById('historyChartBars');
+    const historyChartWrap = document.getElementById('historyChartWrap');
     const historyChartSelected = document.getElementById('historyChartSelected');
 
     progressRing.style.strokeDasharray = `${ringCircumference} ${ringCircumference}`;
@@ -1245,7 +1226,7 @@
       if (sortedWeeks.length === 0) {
         historyCountBadge.textContent = '';
         historyChartCard.style.display = 'none';
-        historyChartBars.innerHTML = '';
+        historyChartWrap.innerHTML = '';
         historyChartSelected.textContent = '';
         historyList.innerHTML = `<div class="empty-state">No completed weeks yet</div>`;
       } else {
@@ -1257,28 +1238,69 @@
           1
         );
 
-        historyChartCard.style.display = 'block';
-        historyChartBars.innerHTML = chronologicalWeeks.map((item, idx) => {
+        const n = chronologicalWeeks.length;
+        const svgHeight = 132;
+        const topPad = 22;
+        const bottomPad = 24;
+        const plotHeight = svgHeight - topPad - bottomPad;
+        const baselineY = topPad + plotHeight;
+        const isScrollable = n > 6;
+        const svgWidth = isScrollable ? n * 54 : 360;
+        const sidePad = 26;
+
+        const points = chronologicalWeeks.map((item, idx) => {
           const sun = new Date(item.monday);
           sun.setDate(sun.getDate() + 6);
           const avg = calculateDailyAverageTruncated(item.totalMinutes);
-          const heightPct = avg > 0 ? Math.max((avg / maxAvg) * 100, 8) : 0;
-          const isLatest = idx === chronologicalWeeks.length - 1;
-          const rangeLabel = `${formatShortDate(item.monday)} - ${formatShortDate(sun)}`;
-          return `
-            <div class="chart-col ${isLatest ? 'active' : ''}" data-range="${rangeLabel}" data-avg="${avg.toFixed(1)}" onclick="selectHistoryChartBar(this)">
-              <span class="chart-bar-val">${avg.toFixed(1)}</span>
-              <div class="chart-bar-track">
-                <div class="chart-bar-fill ${avg === 0 ? 'is-zero' : ''}" style="height: ${heightPct}%;"></div>
-              </div>
-              <span class="chart-bar-label">${formatShortDate(item.monday)}</span>
-            </div>
-          `;
-        }).join('');
+          const x = n === 1
+            ? svgWidth / 2
+            : sidePad + (idx * (svgWidth - sidePad * 2)) / (n - 1);
+          const y = baselineY - (avg / maxAvg) * plotHeight;
+          return {
+            x,
+            y,
+            avg,
+            dateLabel: formatShortDate(item.monday),
+            rangeLabel: `${formatShortDate(item.monday)} - ${formatShortDate(sun)}`,
+            isLatest: idx === n - 1
+          };
+        });
 
-        const activeCol = historyChartBars.querySelector('.chart-col.active');
-        if (activeCol) {
-          historyChartSelected.textContent = `${activeCol.dataset.range} · ${activeCol.dataset.avg} min/day`;
+        const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+        const areaPath = n > 1
+          ? `${linePath} L ${points[n - 1].x.toFixed(1)},${baselineY} L ${points[0].x.toFixed(1)},${baselineY} Z`
+          : '';
+        const hitHalf = n > 1 ? Math.min(26, (svgWidth - sidePad * 2) / (2 * (n - 1))) : 40;
+
+        historyChartCard.style.display = 'block';
+        historyChartWrap.innerHTML = `
+          <svg viewBox="0 0 ${svgWidth} ${svgHeight}" style="width: ${isScrollable ? svgWidth + 'px' : '100%'}; height: ${svgHeight}px; display: block;">
+            <defs>
+              <linearGradient id="zenLineGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#d4a373" stop-opacity="0.28" />
+                <stop offset="100%" stop-color="#d4a373" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <line x1="8" y1="${topPad}" x2="${svgWidth - 8}" y2="${topPad}" stroke="rgba(255,255,255,0.05)" stroke-dasharray="3 3" />
+            <line x1="8" y1="${(topPad + plotHeight / 2).toFixed(1)}" x2="${svgWidth - 8}" y2="${(topPad + plotHeight / 2).toFixed(1)}" stroke="rgba(255,255,255,0.05)" stroke-dasharray="3 3" />
+            <line x1="8" y1="${baselineY}" x2="${svgWidth - 8}" y2="${baselineY}" stroke="rgba(255,255,255,0.1)" />
+            ${areaPath ? `<path d="${areaPath}" fill="url(#zenLineGrad)" />` : ''}
+            ${n > 1 ? `<path d="${linePath}" fill="none" stroke="#d4a373" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+            ${points.map(p => `
+              <g class="chart-point ${p.isLatest ? 'active' : ''}" data-range="${p.rangeLabel}" data-avg="${p.avg.toFixed(1)}" onclick="selectHistoryChartPoint(this)">
+                <rect x="${(p.x - hitHalf).toFixed(1)}" y="0" width="${(hitHalf * 2).toFixed(1)}" height="${svgHeight}" fill="transparent" />
+                <text class="chart-pt-val" x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" text-anchor="middle">${p.avg.toFixed(1)}</text>
+                <circle class="chart-pt-ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="9" />
+                <circle class="chart-pt-dot ${p.avg === 0 ? 'is-zero' : ''}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.8" />
+                <text class="chart-pt-label" x="${p.x.toFixed(1)}" y="${svgHeight - 6}" text-anchor="middle">${p.dateLabel}</text>
+              </g>
+            `).join('')}
+          </svg>
+        `;
+
+        const activePt = historyChartWrap.querySelector('.chart-point.active');
+        if (activePt) {
+          historyChartSelected.textContent = `${activePt.dataset.range} · ${activePt.dataset.avg} min/day`;
         }
 
         historyList.innerHTML = sortedWeeks.map((item, idx) => {
@@ -1357,10 +1379,10 @@
       openModal('modalManageSessions');
     }
 
-    function selectHistoryChartBar(colEl) {
-      historyChartBars.querySelectorAll('.chart-col').forEach(el => el.classList.remove('active'));
-      colEl.classList.add('active');
-      historyChartSelected.textContent = `${colEl.dataset.range} · ${colEl.dataset.avg} min/day`;
+    function selectHistoryChartPoint(ptEl) {
+      historyChartWrap.querySelectorAll('.chart-point').forEach(el => el.classList.remove('active'));
+      ptEl.classList.add('active');
+      historyChartSelected.textContent = `${ptEl.dataset.range} · ${ptEl.dataset.avg} min/day`;
     }
 
     function openHistoryModal() {
