@@ -378,7 +378,127 @@
       align-items: center;
     }
 
-    /* History Modal List */
+    /* History Modal Chart & List */
+    .history-chart-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 12px 14px 10px;
+      margin-bottom: 12px;
+      flex-shrink: 0;
+    }
+
+    .history-chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+
+    .history-chart-caption {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .history-chart-selected {
+      font-size: 0.74rem;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-chart-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+
+    .history-chart-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .history-chart-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      height: 126px;
+      padding-top: 14px;
+      min-width: 100%;
+    }
+
+    .chart-col {
+      flex: 1 0 38px;
+      max-width: 56px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    .chart-bar-val {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 4px;
+      line-height: 1;
+    }
+
+    .chart-bar-track {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 2px;
+    }
+
+    .chart-bar-fill {
+      width: 20px;
+      border-radius: 6px 6px 3px 3px;
+      background: linear-gradient(180deg, var(--accent) 0%, rgba(212, 163, 115, 0.42) 100%);
+      transition: height 0.3s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .chart-bar-fill.is-zero {
+      height: 3px !important;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 2px;
+    }
+
+    .chart-col.active .chart-bar-fill:not(.is-zero) {
+      box-shadow: 0 0 12px var(--accent-glow);
+      filter: brightness(1.12);
+    }
+
+    .chart-col.active .chart-bar-fill.is-zero {
+      background: rgba(212, 163, 115, 0.55);
+    }
+
+    .chart-col.active .chart-bar-val,
+    .chart-col.active .chart-bar-label {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .chart-bar-label {
+      font-size: 0.64rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
     .history-items-scroll {
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
@@ -386,7 +506,9 @@
       flex-direction: column;
       gap: 8px;
       margin-top: 0.2rem;
-      max-height: 58vh;
+      flex: 1;
+      min-height: 0;
+      max-height: 42vh;
     }
 
     .history-row {
@@ -819,6 +941,15 @@
           </svg>
         </button>
       </div>
+      <div class="history-chart-card" id="historyChartCard" style="display: none;">
+        <div class="history-chart-header">
+          <span class="history-chart-caption">Weekly Trend</span>
+          <span class="history-chart-selected" id="historyChartSelected"></span>
+        </div>
+        <div class="history-chart-scroll" id="historyChartScroll">
+          <div class="history-chart-bars" id="historyChartBars"></div>
+        </div>
+      </div>
       <div class="history-items-scroll" id="historyList">
         <div class="empty-state">No completed weeks yet</div>
       </div>
@@ -851,6 +982,10 @@
     const metricWeekAvg = document.getElementById('metricWeekAvg');
     const historyList = document.getElementById('historyList');
     const historyCountBadge = document.getElementById('historyCountBadge');
+    const historyChartCard = document.getElementById('historyChartCard');
+    const historyChartScroll = document.getElementById('historyChartScroll');
+    const historyChartBars = document.getElementById('historyChartBars');
+    const historyChartSelected = document.getElementById('historyChartSelected');
 
     progressRing.style.strokeDasharray = `${ringCircumference} ${ringCircumference}`;
     progressRing.style.strokeDashoffset = `${ringCircumference}`;
@@ -1067,6 +1202,7 @@
       metricWeekAvg.textContent = currentWeekAvg.toFixed(1);
 
       const pastWeeksMap = {};
+      let earliestPastMonday = null;
 
       sessions.forEach(s => {
         const sDate = parseLocalDate(s.date);
@@ -1074,6 +1210,9 @@
         const sMondayStr = getTodayDateString(sMonday);
 
         if (sMonday < currentMonday) {
+          if (!earliestPastMonday || sMonday < earliestPastMonday) {
+            earliestPastMonday = new Date(sMonday);
+          }
           if (!pastWeeksMap[sMondayStr]) {
             pastWeeksMap[sMondayStr] = {
               monday: sMonday,
@@ -1084,14 +1223,63 @@
         }
       });
 
+      /* Fill any intermediate or trailing weeks with 0 minutes */
+      if (earliestPastMonday) {
+        const cursor = new Date(earliestPastMonday);
+        while (cursor < currentMonday) {
+          const cursorStr = getTodayDateString(cursor);
+          if (!pastWeeksMap[cursorStr]) {
+            pastWeeksMap[cursorStr] = {
+              monday: new Date(cursor),
+              totalMinutes: 0
+            };
+          }
+          cursor.setDate(cursor.getDate() + 7);
+        }
+      }
+
       /* Sort newest week first (top of list) */
       const sortedWeeks = Object.values(pastWeeksMap).sort((a, b) => b.monday - a.monday);
 
       if (sortedWeeks.length === 0) {
         historyCountBadge.textContent = '';
+        historyChartCard.style.display = 'none';
+        historyChartBars.innerHTML = '';
+        historyChartSelected.textContent = '';
         historyList.innerHTML = `<div class="empty-state">No completed weeks yet</div>`;
       } else {
         historyCountBadge.textContent = `${sortedWeeks.length} ${sortedWeeks.length === 1 ? 'week' : 'weeks'}`;
+
+        const chronologicalWeeks = [...sortedWeeks].reverse();
+        const maxAvg = Math.max(
+          ...chronologicalWeeks.map(w => calculateDailyAverageTruncated(w.totalMinutes)),
+          1
+        );
+
+        historyChartCard.style.display = 'block';
+        historyChartBars.innerHTML = chronologicalWeeks.map((item, idx) => {
+          const sun = new Date(item.monday);
+          sun.setDate(sun.getDate() + 6);
+          const avg = calculateDailyAverageTruncated(item.totalMinutes);
+          const heightPct = avg > 0 ? Math.max((avg / maxAvg) * 100, 8) : 0;
+          const isLatest = idx === chronologicalWeeks.length - 1;
+          const rangeLabel = `${formatShortDate(item.monday)} - ${formatShortDate(sun)}`;
+          return `
+            <div class="chart-col ${isLatest ? 'active' : ''}" data-range="${rangeLabel}" data-avg="${avg.toFixed(1)}" onclick="selectHistoryChartBar(this)">
+              <span class="chart-bar-val">${avg.toFixed(1)}</span>
+              <div class="chart-bar-track">
+                <div class="chart-bar-fill ${avg === 0 ? 'is-zero' : ''}" style="height: ${heightPct}%;"></div>
+              </div>
+              <span class="chart-bar-label">${formatShortDate(item.monday)}</span>
+            </div>
+          `;
+        }).join('');
+
+        const activeCol = historyChartBars.querySelector('.chart-col.active');
+        if (activeCol) {
+          historyChartSelected.textContent = `${activeCol.dataset.range} · ${activeCol.dataset.avg} min/day`;
+        }
+
         historyList.innerHTML = sortedWeeks.map((item, idx) => {
           const sun = new Date(item.monday);
           sun.setDate(sun.getDate() + 6);
@@ -1168,9 +1356,18 @@
       openModal('modalManageSessions');
     }
 
+    function selectHistoryChartBar(colEl) {
+      historyChartBars.querySelectorAll('.chart-col').forEach(el => el.classList.remove('active'));
+      colEl.classList.add('active');
+      historyChartSelected.textContent = `${colEl.dataset.range} · ${colEl.dataset.avg} min/day`;
+    }
+
     function openHistoryModal() {
       renderDashboard();
       openModal('modalHistory');
+      requestAnimationFrame(() => {
+        historyChartScroll.scrollLeft = historyChartScroll.scrollWidth;
+      });
     }
 
     function renderTodaySessionsList() {
