@@ -1447,6 +1447,10 @@
     }
 
     window.addEventListener('load', () => {
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
+
       if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
         navigator.serviceWorker.addEventListener('message', (event) => {
           if (event.data && event.data.type === 'APP_UPDATED') {
