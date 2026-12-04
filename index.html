@@ -1183,45 +1183,48 @@
       const currentWeekAvg = calculateDailyAverageTruncated(currentWeekSum);
       metricWeekAvg.textContent = currentWeekAvg.toFixed(1);
 
-      const pastWeeksMap = {};
-      let earliestPastMonday = null;
+      const weeksMap = {
+        [currentMondayStr]: {
+          monday: new Date(currentMonday),
+          totalMinutes: 0
+        }
+      };
+      let earliestMonday = new Date(currentMonday);
 
       sessions.forEach(s => {
         const sDate = parseLocalDate(s.date);
         const sMonday = getMondayOfWeek(sDate);
         const sMondayStr = getTodayDateString(sMonday);
 
-        if (sMonday < currentMonday) {
-          if (!earliestPastMonday || sMonday < earliestPastMonday) {
-            earliestPastMonday = new Date(sMonday);
+        if (sMonday <= currentMonday) {
+          if (sMonday < earliestMonday) {
+            earliestMonday = new Date(sMonday);
           }
-          if (!pastWeeksMap[sMondayStr]) {
-            pastWeeksMap[sMondayStr] = {
+          if (!weeksMap[sMondayStr]) {
+            weeksMap[sMondayStr] = {
               monday: sMonday,
               totalMinutes: 0
             };
           }
-          pastWeeksMap[sMondayStr].totalMinutes += s.minutes;
+          weeksMap[sMondayStr].totalMinutes += s.minutes;
         }
       });
 
-      /* Fill any intermediate or trailing weeks with 0 minutes */
-      if (earliestPastMonday) {
-        const cursor = new Date(earliestPastMonday);
-        while (cursor < currentMonday) {
-          const cursorStr = getTodayDateString(cursor);
-          if (!pastWeeksMap[cursorStr]) {
-            pastWeeksMap[cursorStr] = {
-              monday: new Date(cursor),
-              totalMinutes: 0
-            };
-          }
-          cursor.setDate(cursor.getDate() + 7);
+      /* Fill any intermediate weeks with 0 minutes up to current week */
+      const cursor = new Date(earliestMonday);
+      while (cursor <= currentMonday) {
+        const cursorStr = getTodayDateString(cursor);
+        if (!weeksMap[cursorStr]) {
+          weeksMap[cursorStr] = {
+            monday: new Date(cursor),
+            totalMinutes: 0
+          };
         }
+        cursor.setDate(cursor.getDate() + 7);
       }
 
-      /* Sort newest week first (top of list) */
-      const sortedWeeks = Object.values(pastWeeksMap).sort((a, b) => b.monday - a.monday);
+      /* Sort newest week first (top of list, current week first) */
+      const sortedWeeks = Object.values(weeksMap).sort((a, b) => b.monday - a.monday);
 
       if (sortedWeeks.length === 0) {
         historyCountBadge.textContent = '';
@@ -1307,12 +1310,12 @@
           const sun = new Date(item.monday);
           sun.setDate(sun.getDate() + 6);
           const avg = calculateDailyAverageTruncated(item.totalMinutes);
-          const isLatest = idx === 0;
+          const isCurrent = idx === 0;
           return `
-            <div class="history-row ${isLatest ? 'latest-week' : ''}">
+            <div class="history-row ${isCurrent ? 'latest-week' : ''}">
               <div class="history-date-wrap">
                 <span class="history-date">${formatShortDate(item.monday)} - ${formatShortDate(sun)}</span>
-                ${isLatest ? '<span class="history-latest-tag">Latest</span>' : ''}
+                ${isCurrent ? '<span class="history-latest-tag">Current</span>' : ''}
               </div>
               <span class="history-avg">${avg.toFixed(1)} min/day</span>
             </div>
