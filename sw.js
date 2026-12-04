@@ -1,7 +1,12 @@
-const CACHE_NAME = 'zen-cache-v2';
+const CACHE_NAME = 'zen-cache-v3';
+const PRECACHE_URLS = ['./', './index.html', './manifest.json'];
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -20,7 +25,10 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(event.request);
+      let cached = await cache.match(event.request, { ignoreSearch: true });
+      if (!cached && event.request.mode === 'navigate') {
+        cached = (await cache.match('./index.html')) || (await cache.match('./'));
+      }
 
       const networkFetch = fetch(event.request, { cache: 'no-cache' })
         .then(async (response) => {
@@ -56,7 +64,14 @@ self.addEventListener('fetch', (event) => {
       }
 
       const networkResponse = await networkFetch;
-      return networkResponse || Response.error();
+      if (networkResponse) return networkResponse;
+
+      if (event.request.mode === 'navigate') {
+        const fallback = (await cache.match('./index.html')) || (await cache.match('./'));
+        if (fallback) return fallback;
+      }
+
+      return Response.error();
     })
   );
 });
